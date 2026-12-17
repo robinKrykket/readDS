@@ -1,0 +1,10 @@
+build/
+*.elf
+*.smdh
+*.3dsx
+*.map
+tests/out/
+.DS_Store
+# Design reference images (not ours to publish)
+aesthetic.webp
+orientation.jpg
