@@ -28,6 +28,28 @@ console**: the sideways drawing and touch mapping, cover textures, the chapter h
 If covers appear upside down or the picture is turned the wrong way, that is where to look
 (`gfx_image_new` and `gfx3ds_portrait` in `source/gfx_3ds.c`).
 
+## Installing
+
+You need a 3DS with custom firmware (Luma3DS) and the Homebrew Launcher.
+
+### Option 1: scan the QR code with FBI
+
+<img src="docs/qr-install.png" alt="QR code that installs readDS through FBI" width="260">
+
+1. Connect the 3DS to Wi-Fi and open **FBI**.
+2. Choose **Remote Install > Scan QR Code** and point the camera at the code above.
+3. Confirm the install. FBI saves the app to `/3ds/readDS/readDS.3dsx`.
+4. Start readDS from the Homebrew Launcher.
+
+Scanning again later updates readDS to the newest build. If you installed an older copy by
+hand as `/3ds/readDS.3dsx`, delete that file so the Homebrew Launcher doesn't list two.
+
+### Option 2: copy the file yourself
+
+1. Download [`readDS.3dsx`](https://raw.githubusercontent.com/robinKrykket/readDS/main/readDS.3dsx).
+2. Copy it to the `/3ds/` folder on the SD card.
+3. Start it from the Homebrew Launcher.
+
 ## Putting books on the SD card
 
 ```
