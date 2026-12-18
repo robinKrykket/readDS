@@ -11,7 +11,9 @@
 #include "util.h"
 
 #define CHANNEL 0
-#define NBUF 6
+// About two seconds of sound queued ahead (at 44.1 kHz). The SD card can stall for a second or
+// more when another thread writes to it, and playback must ride through that.
+#define NBUF 20
 #define BUF_FRAMES 4096
 #define TMP_FRAMES 2048
 
@@ -34,6 +36,7 @@ static PlInfo info;
 static ndspWaveBuf wb[NBUF];
 static s16* pcm;
 static volatile float speed = 1.0f;
+static volatile int boost = 100;
 
 static void bufs_reset(void)
 {
@@ -212,12 +215,16 @@ static void session_thread(void* arg)
 			continue;
 		}
 		if (n > 0) {
+			audio_boost(out, n * channels, boost);
 			wb[bi].nsamples = (u32)n;
 			DSP_FlushDataCache(out, (u32)(n * channels * 2));
 			ndspChnWaveBufAdd(CHANNEL, &wb[bi]);
 			started = true;
 			queued_tempo = tempo;
 			publish(s, PL_PLAYING, pos, dur, NULL);
+			// Topping up a queue that already holds a good half second: leave the interface some
+			// processor time rather than decoding flat out (this thread outranks it).
+			if (rate && q > rate / 2) svcSleepThread(12 * 1000000LL);
 		} else if (in_eof && (!st || st_buffered(st) == 0)) {
 			eof = true;
 		}
@@ -344,6 +351,11 @@ void player_set_speed(float tempo)
 	if (tempo < 1.0f) tempo = 1.0f;
 	if (tempo > 2.0f) tempo = 2.0f;
 	speed = tempo;
+}
+
+void player_set_boost(int percent)
+{
+	boost = percent < 100 ? 100 : percent > 200 ? 200 : percent;
 }
 
 void player_get(PlInfo* out)

@@ -36,6 +36,7 @@ typedef struct {
 	bool lefty;              // rotate everything 180 degrees
 	int sort;
 	int speed;               // playback speed in percent, 100 .. 200
+	int boost;               // volume boost in percent, 100 .. 200
 } Settings;
 
 extern Book books[MAX_BOOKS];
@@ -46,6 +47,9 @@ void store_init(void);  // load settings, scan the library, load saved positions
 void store_touch(void); // positions changed
 void settings_touch(void);
 void store_flush(void); // write anything dirty
+// Record where a book is right now with one small in-place write. Used while audio is playing,
+// when a full save (new file, delete, rename) would hold the SD card long enough to starve it.
+void store_quick_save(const Book* b);
 
 void chapter_path(const Book* b, int ch, char* out, int cap);
 void cover_path(const Book* b, char* out, int cap);

@@ -15,7 +15,7 @@ Book books[MAX_BOOKS];
 int nbooks;
 Settings settings = {
 	.lr_on = false, .skip_back = 30, .skip_fwd = 30, .lid_buttons = false, .shutoff_min = 0,
-	.stop_eoc = false, .rewind = true, .lefty = false, .sort = SORT_RECENT, .speed = 100,
+	.stop_eoc = false, .rewind = true, .lefty = false, .sort = SORT_RECENT, .speed = 100, .boost = 100,
 };
 
 static volatile bool state_dirty;
@@ -95,6 +95,7 @@ static void settings_load(void)
 		else if (!strcmp(line, "rewind")) settings.rewind = v != 0;
 		else if (!strcmp(line, "lefty")) settings.lefty = v != 0;
 		else if (!strcmp(line, "speed")) settings.speed = v;
+		else if (!strcmp(line, "boost")) settings.boost = v;
 		else if (!strcmp(line, "sort")) settings.sort = v == SORT_AZ ? SORT_AZ : SORT_RECENT;
 	}
 	fclose(f);
@@ -102,6 +103,7 @@ static void settings_load(void)
 	settings.skip_back = clamp_opt(settings.skip_back, back, 3, 30);
 	settings.skip_fwd = clamp_opt(settings.skip_fwd, fwd, 4, 30);
 	if (settings.speed < 100 || settings.speed > 200) settings.speed = 100;
+	if (settings.boost < 100 || settings.boost > 200) settings.boost = 100;
 	if (settings.shutoff_min < 0 || settings.shutoff_min > 12 * 60) settings.shutoff_min = 0;
 }
 
@@ -110,9 +112,9 @@ static void settings_save(void)
 	char tmp[300];
 	FILE* f = save_begin("settings.txt", tmp, sizeof(tmp));
 	if (!f) return;
-	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_buttons=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\nspeed=%d\n",
+	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_buttons=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\nspeed=%d\nboost=%d\n",
 		settings.lr_on, settings.skip_back, settings.skip_fwd, settings.lid_buttons, settings.shutoff_min,
-		settings.stop_eoc, settings.rewind, settings.lefty, settings.sort, settings.speed);
+		settings.stop_eoc, settings.rewind, settings.lefty, settings.sort, settings.speed, settings.boost);
 	save_end(f, "settings.txt", tmp);
 }
 
@@ -298,6 +300,50 @@ static void state_save(void)
 	save_end(f, "state.tsv", tmp);
 }
 
+// The quick-save file: one fixed-size record, overwritten in place. It only counts when it is
+// newer than what state.tsv says about the same book.
+#define NOW_SIZE 1024
+
+void store_quick_save(const Book* b)
+{
+	char rec[NOW_SIZE];
+	int n = snprintf(rec, sizeof(rec), "%s\t%s\t%d\t%lld", b->dir, b->ch[b->cur].file, b->ch[b->cur].pos, b->last_played);
+	if (n <= 0 || n >= NOW_SIZE - 1) return;
+	memset(rec + n, ' ', (size_t)(NOW_SIZE - n));
+	rec[NOW_SIZE - 1] = '\n';
+	FILE* f = fopen(APP_DIR "/now.tsv", "r+b");
+	if (!f) f = fopen(APP_DIR "/now.tsv", "wb");
+	if (!f) return;
+	fwrite(rec, 1, NOW_SIZE, f);
+	fclose(f);
+}
+
+static void now_load(void)
+{
+	FILE* f = fopen(APP_DIR "/now.tsv", "rb");
+	if (!f) return;
+	char rec[NOW_SIZE + 1];
+	size_t n = fread(rec, 1, NOW_SIZE, f);
+	fclose(f);
+	rec[n] = 0;
+	char* fld[4] = {rec, NULL, NULL, NULL};
+	for (int i = 1; i < 4; i++) {
+		char* tab = strchr(fld[i - 1], '\t');
+		if (!tab) return;
+		*tab = 0;
+		fld[i] = tab + 1;
+	}
+	Book* b = find_book(fld[0]);
+	int c = b ? find_chapter(b, fld[1]) : -1;
+	long long when = atoll(fld[3]);
+	if (c < 0 || when <= b->last_played) return;
+	b->cur = c;
+	b->ch[c].pos = atoi(fld[2]) > 0 ? atoi(fld[2]) : 0;
+	b->last_played = when;
+	b->finished = false;
+	state_dirty = true;
+}
+
 // --- chapter lengths ----------------------------------------------------------------------------
 
 bool store_probe_step(void)
@@ -331,6 +377,7 @@ void store_init(void)
 	settings_load();
 	scan_library();
 	state_load();
+	now_load();
 }
 
 void store_flush(void)

@@ -37,7 +37,9 @@ static int order[MAX_BOOKS];  // shelf order
 static int recent[MAX_BOOKS]; // most recently played first
 static int sel_book = -1;     // selected on the shelf
 static int sheet_book = -1;   // book whose options sheet is open
-static bool speed_open, speed_drag; // the playback speed sheet
+enum { SL_NONE, SL_SPEED, SL_BOOST };
+static int slider_mode;  // which slider sheet is open in the player
+static bool slider_drag;
 
 static char toast_msg[160];
 static int toast_t;
@@ -167,6 +169,7 @@ static bool pl_live(void) { return pi.state == PL_PLAYING || pi.state == PL_PAUS
 
 static void save_now(void)
 {
+	if (loaded >= 0 && pi.state == PL_PLAYING) books[loaded].last_played = (long long)time(NULL);
 	store_touch();
 	store_flush();
 	last_save_ms = now_ms;
@@ -318,8 +321,11 @@ static void player_sync(void)
 	if (pi.state == PL_PLAYING) {
 		paused_since = 0;
 		if (now_ms - last_save_ms >= SAVE_EVERY_MS) {
+			// A small in-place write, not a full save: rewriting state.tsv holds the SD card
+			// long enough to make the audio (which is read from the same card) stutter.
 			b->last_played = (long long)time(NULL);
-			save_now();
+			store_quick_save(b);
+			last_save_ms = now_ms;
 		}
 	}
 	if (pi.state == PL_ENDED) chapter_ended();
@@ -818,8 +824,12 @@ static void player_update(void)
 		chapters_enter();
 		return;
 	}
-	if (hit(SCR_W - 52, 42, 52, 40)) {
-		speed_open = true;
+	if (hit(SCR_W - 52, 42, 52, 38)) {
+		slider_mode = SL_SPEED;
+		return;
+	}
+	if (hit(SCR_W - 52, 80, 52, 40)) {
+		slider_mode = SL_BOOST;
 		return;
 	}
 	double dur = pi.dur > 0 ? pi.dur : books[loaded].ch[books[loaded].cur].dur;
@@ -856,14 +866,24 @@ static void player_draw(void)
 	gfx_circle(SCR_W - 26, 24, 15, pl ? C_CARD2 : C_CARD);
 	ui_icon(IC_LIST, SCR_W - 26, 24, 13, C_TEXT, 0);
 	// Playback speed, under the chapters button. Lit up when it is not normal speed.
-	bool ps = pressing(SCR_W - 52, 42, 52, 40), fast = settings.speed != 100;
+	bool ps = pressing(SCR_W - 52, 42, 52, 38), fast = settings.speed != 100;
 	if (fast) ui_glow(SCR_W - 41, 45, 30, 30, 15, C_ACC, 0.6f);
 	gfx_circle(SCR_W - 26, 60, 15, ps ? C_CARD2 : C_CARD);
 	ui_icon(IC_FF, SCR_W - 26, 60, 12, fast ? C_ACC : C_TEXT, 0);
 	if (fast) {
 		char sp[24];
 		fmt_speed(settings.speed, sp, sizeof(sp));
-		ui_text_center(sp, SCR_W - 26, 78, 0.32f, C_ACC);
+		ui_text_center(sp, SCR_W - 26, 76, 0.3f, C_ACC);
+	}
+	// Volume boost, under that. Lit up when it is above 100%.
+	bool pb = pressing(SCR_W - 52, 80, 52, 40), loud = settings.boost > 100;
+	if (loud) ui_glow(SCR_W - 41, 85, 30, 30, 15, C_ACC, 0.6f);
+	gfx_circle(SCR_W - 26, 100, 15, pb ? C_CARD2 : C_CARD);
+	ui_icon(IC_VOLUME, SCR_W - 27, 100, 13, loud ? C_ACC : C_TEXT, 0);
+	if (loud) {
+		char bt[24];
+		snprintf(bt, sizeof(bt), "%d%%", settings.boost);
+		ui_text_center(bt, SCR_W - 26, 116, 0.3f, C_ACC);
 	}
 
 	// Whole-book progress ring.
@@ -919,7 +939,8 @@ static void player_draw(void)
 	}
 }
 
-// --- playback speed sheet -----------------------------------------------------------------------
+// --- slider sheets: playback speed and volume boost ---------------------------------------------
+// Both are a value from 100 to 200 percent with the same slider and the same four shortcuts.
 
 #define SP_X 10.0f
 #define SP_Y 116.0f
@@ -929,71 +950,94 @@ static void player_draw(void)
 #define SP_TRACK_W 172.0f
 #define SP_TRACK_Y (SP_Y + 84)
 #define SP_PRESET_Y (SP_Y + 108)
-static const int speed_presets[4] = {100, 125, 150, 200};
+static const int slider_presets[4] = {100, 125, 150, 200};
 static float preset_x(int i) { return SP_X + 9 + (float)i * 52; }
 
-static void set_speed(int pct_v)
+static int slider_value(void) { return slider_mode == SL_SPEED ? settings.speed : settings.boost; }
+
+static void slider_fmt(int v, char* out, size_t cap)
 {
-	if (pct_v < 100) pct_v = 100;
-	if (pct_v > 200) pct_v = 200;
-	if (pct_v == settings.speed) return;
-	settings.speed = pct_v;
-	player_set_speed((float)pct_v / 100.0f);
+	if (slider_mode == SL_SPEED) fmt_speed(v, out, cap);
+	else snprintf(out, cap, "%d%%", v);
+}
+
+static void slider_set(int v)
+{
+	if (v < 100) v = 100;
+	if (v > 200) v = 200;
+	if (v == slider_value()) return;
+	if (slider_mode == SL_SPEED) {
+		settings.speed = v;
+		player_set_speed((float)v / 100.0f);
+	} else {
+		settings.boost = v;
+		player_set_boost(v);
+	}
 	settings_touch();
 }
 
-static void speed_update(void)
+// The change should be heard now, not after the two seconds of audio already queued: seeking to
+// where we are throws the queue away.
+static void slider_commit(void)
 {
-	if (T.active && T.frames == 0 && in_rect(T.x0, T.y0, SP_X + 6, SP_TRACK_Y - 18, SP_W - 12, 36)) speed_drag = true;
-	if (speed_drag) {
+	if (pi.state == PL_PLAYING) player_seek(pi.pos);
+	store_flush();
+}
+
+static void slider_update(void)
+{
+	if (T.active && T.frames == 0 && in_rect(T.x0, T.y0, SP_X + 6, SP_TRACK_Y - 18, SP_W - 12, 36)) slider_drag = true;
+	if (slider_drag) {
 		if (T.active) {
-			// The slider moves in steps of 0.05x.
+			// The slider moves in steps of 5 percent (0.05x).
 			float f = ((float)T.x - SP_TRACK_X) / SP_TRACK_W;
-			set_speed(100 + (int)(f * 20 + 0.5f) * 5);
+			slider_set(100 + (int)(f * 20 + 0.5f) * 5);
 		} else {
-			speed_drag = false;
-			store_flush();
+			slider_drag = false;
+			slider_commit();
 		}
 		return;
 	}
 	for (int i = 0; i < 4; i++)
-		if (hit(preset_x(i), SP_PRESET_Y, 46, 32)) {
-			set_speed(speed_presets[i]);
-			store_flush();
+		if (hit(preset_x(i), SP_PRESET_Y, 46, 32) && slider_value() != slider_presets[i]) {
+			slider_set(slider_presets[i]);
+			slider_commit();
 		}
 	if (hit(SP_X + 12, SP_Y + 150, SP_W - 24, 36) || (T.tap && !in_rect(T.x0, T.y0, SP_X, SP_Y, SP_W, SP_H))) {
-		speed_open = false;
+		slider_mode = SL_NONE;
 		store_flush();
 	}
 }
 
-static void speed_draw(void)
+static void slider_draw(void)
 {
 	gfx_rect(0, 0, SCR_W, MENU_H, 0x000000A8u);
 	ui_glow(SP_X, SP_Y, SP_W, SP_H, 18, C_ACC, 0.5f);
 	ui_rrect(SP_X, SP_Y, SP_W, SP_H, 18, C_CARD);
-	ui_text_center("Playback speed", SCR_W / 2, SP_Y + 12, TS_SMALL, C_TEXT2);
+	ui_text_center(slider_mode == SL_SPEED ? "Playback speed" : "Volume boost", SCR_W / 2, SP_Y + 12, TS_SMALL, C_TEXT2);
 	char t[24];
-	fmt_speed(settings.speed, t, sizeof(t));
+	slider_fmt(slider_value(), t, sizeof(t));
 	ui_text_center(t, SCR_W / 2, SP_Y + 30, 0.92f, C_TEXT);
 
-	float f = (float)(settings.speed - 100) / 100.0f, kx = SP_TRACK_X + SP_TRACK_W * f;
+	float f = (float)(slider_value() - 100) / 100.0f, kx = SP_TRACK_X + SP_TRACK_W * f;
 	ui_rrect(SP_TRACK_X, SP_TRACK_Y - 2, SP_TRACK_W, 4, 2, C_TRACK);
 	if (f > 0) {
 		ui_rrect(SP_TRACK_X - 1, SP_TRACK_Y - 4, kx - SP_TRACK_X + 2, 8, 4, ui_alpha(C_ACC, 0.25f));
 		ui_rrect(SP_TRACK_X, SP_TRACK_Y - 2, kx - SP_TRACK_X, 4, 2, C_ACC);
 	}
-	gfx_circle(kx, SP_TRACK_Y, speed_drag ? 15 : 12, ui_alpha(C_ACC, 0.3f));
-	gfx_circle(kx, SP_TRACK_Y, speed_drag ? 10 : 8, 0xFFFFFFFFu);
-	ui_text("1x", SP_TRACK_X - 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
-	ui_text_right("2x", SP_TRACK_X + SP_TRACK_W + 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
+	gfx_circle(kx, SP_TRACK_Y, slider_drag ? 15 : 12, ui_alpha(C_ACC, 0.3f));
+	gfx_circle(kx, SP_TRACK_Y, slider_drag ? 10 : 8, 0xFFFFFFFFu);
+	slider_fmt(100, t, sizeof(t));
+	ui_text(t, SP_TRACK_X - 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
+	slider_fmt(200, t, sizeof(t));
+	ui_text_right(t, SP_TRACK_X + SP_TRACK_W + 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
 
 	for (int i = 0; i < 4; i++) {
 		float x = preset_x(i);
-		bool on = settings.speed == speed_presets[i], p = pressing(x, SP_PRESET_Y, 46, 32);
+		bool on = slider_value() == slider_presets[i], p = pressing(x, SP_PRESET_Y, 46, 32);
 		if (on) ui_glow(x, SP_PRESET_Y, 46, 32, 16, C_ACC, 0.6f);
 		ui_rrect(x, SP_PRESET_Y, 46, 32, 16, on ? C_ACC : p ? 0x3A3A48FFu : C_CARD2);
-		fmt_speed(speed_presets[i], t, sizeof(t));
+		slider_fmt(slider_presets[i], t, sizeof(t));
 		ui_text_center(t, x + 23, SP_PRESET_Y + 9, TS_SMALL, on ? C_ON_ACC : C_TEXT);
 	}
 	bool pd = pressing(SP_X + 12, SP_Y + 150, SP_W - 24, 36);
@@ -1156,6 +1200,7 @@ void app_init(bool sound_ok)
 	last_save_ms = now_ms;
 	rebuild_orders();
 	player_set_speed((float)settings.speed / 100.0f);
+	player_set_boost(settings.boost);
 	if (!sound_ok) toast("Sound isn't available: /3ds/dspfirm.cdc is missing");
 }
 
@@ -1173,8 +1218,8 @@ bool app_update(const Input* in)
 
 	if (sheet_book >= 0) {
 		sheet_update();
-	} else if (speed_open && screen == SC_PLAYER) {
-		speed_update();
+	} else if (slider_mode && screen == SC_PLAYER) {
+		slider_update();
 	} else if (mini_visible() && T.tap && in_rect(T.x0, T.y0, MINI_X, MINI_Y - 4, MINI_W, MINI_H + 8)) {
 		if ((float)T.x0 > MINI_X + MINI_W - 46) toggle_pause();
 		else {
@@ -1207,7 +1252,7 @@ void app_draw_menu(void)
 	if (trans < 1) gfx_rect(0, 0, SCR_W, MENU_H, ui_alpha(C_BG, 1 - ui_ease(trans)));
 	if (mini_visible()) draw_mini();
 	if (sheet_book >= 0) sheet_draw();
-	if (speed_open && screen == SC_PLAYER) speed_draw();
+	if (slider_mode && screen == SC_PLAYER) slider_draw();
 	draw_toast();
 }
 

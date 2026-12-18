@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 
 #include "plat.h"
+#include "player.h"
 #include "store.h"
 #include "util.h"
 
@@ -198,9 +199,14 @@ static uint8_t* load_art(const Book* b, bool want_screen, int* w, int* h)
 			size_t need = want_screen ? screen_bytes : tbytes;
 			if (!want_screen || fseek(f, (long)tbytes, SEEK_CUR) == 0) {
 				px = malloc(need);
-				if (px && fread(px, 1, need, f) != need) {
-					free(px);
-					px = NULL;
+				// In modest bites, so the audio thread's own reads can slip in between.
+				for (size_t got = 0; px && got < need;) {
+					size_t bite = need - got < 32768 ? need - got : 32768;
+					if (fread(px + got, 1, bite, f) != bite) {
+						free(px);
+						px = NULL;
+					}
+					got += bite;
 				}
 			}
 			*w = want_screen ? SCR_W : hd.tw;
@@ -286,8 +292,13 @@ static void worker(void* arg)
 			continue;
 		}
 		// Nothing to draw: use the quiet time to measure chapters.
-		if (!store_probe_step()) plat_sleep_ms(60);
-		else plat_sleep_ms(5);
+		if (!store_probe_step()) {
+			plat_sleep_ms(60);
+		} else {
+			// While a book is playing the SD card belongs to the audio: measure slowly.
+			for (int i = 0; i < 20 && !quit && player_active(); i++) plat_sleep_ms(100);
+			plat_sleep_ms(5);
+		}
 	}
 }
 

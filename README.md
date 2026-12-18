@@ -40,6 +40,7 @@ Hold the console turned a quarter turn anticlockwise, top screen on the left.
 | Press and hold a book | Mark as finished / Start over |
 | Drag | Scroll; scrub along the waveform |
 | Speed button (under the chapters button in the player) | Playback speed, 1x to 2x: a slider in 0.05x steps, plus 1x / 1.25x / 1.5x / 2x. The pitch stays the same |
+| Speaker button (under the speed button) | Volume boost, 100% to 200%, for quiet recordings: the same slider and shortcuts. Loud peaks are rounded off rather than clipped |
 | L / R tap | Skip back / forward (30 s by default). **Off until turned on in Settings** |
 | Hold L 3 s | Start of the chapter, or the previous chapter when already at the start |
 | Hold R 5 s | Next chapter |
@@ -72,7 +73,7 @@ to `/3ds/` on the SD card and start it from the Homebrew Launcher.
 | `source/ui.c` | Glow, ring, waveform, text layout, icons |
 | `source/gfx_3ds.c` | citro2d drawing backend, textures |
 | `source/player.c`, `decoder.c` | Audio thread (NDSP) and MP3 decoding (mpg123) |
-| `source/stretch.c` | Faster playback without changing pitch |
+| `source/stretch.c` | Faster playback without changing pitch; volume boost |
 | `source/store.c` | Library scan, saved positions, settings |
 | `source/art.c` | Cover decoding (stb_image), scaling, blur, cache, background worker |
 

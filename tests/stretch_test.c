@@ -53,6 +53,22 @@ int main(void)
 	for (int r = 0; r < 4; r++)
 		for (int c = 1; c <= 2; c++)
 			for (int t = 0; t < 6; t++) run(rates[r], c, tempos[t]);
+	// Volume boost.
+	{
+		int16_t a[5] = {1000, -1000, 0, 12000, -12000}, b[5] = {1000, -1000, 0, 12000, -12000};
+		audio_boost(a, 5, 100);
+		check("boost 100%: untouched", a[0] == 1000 && a[4] == -12000);
+		audio_boost(b, 5, 200);
+		check("boost 200%: quiet sound exactly doubled", b[0] == 2000 && b[1] == -2000 && b[2] == 0 && b[3] == 24000 && b[4] == -24000);
+		int ok = 1, prev = -40000;
+		for (int v = -32768; v <= 32767; v++) {
+			int16_t x = (int16_t)v;
+			audio_boost(&x, 1, 200);
+			if (x < prev || x > 32767 || x < -32767 || (v > 0 && v <= 24000 && x < v) || (v < 0 && v >= -24000 && x > v)) ok = 0;
+			prev = x;
+		}
+		check("boost 200%: never clips or wraps, order kept, nothing below the knee gets quieter", ok);
+	}
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails != 0;
 }

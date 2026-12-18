@@ -117,6 +117,8 @@ void player_set_paused(bool p) { if (sim.state == PL_PLAYING || sim.state == PL_
 void player_seek(double s) { if (s < 0) s = 0; if (s > sim.dur - 2) s = sim.dur - 2; sim.pos = s; printf("    [player] seek %.0f\n", s); }
 static float sim_speed = 1;
 void player_set_speed(float t) { sim_speed = t; printf("    [player] speed %.2f\n", t); }
+static int sim_boost = 100;
+void player_set_boost(int p) { sim_boost = p; printf("    [player] boost %d\n", p); }
 void player_get(PlInfo* o) { *o = sim; }
 bool player_active(void) { return sim.state == PL_PLAYING; }
 static void sim_tick(void) { if (sim.state == PL_PLAYING) { sim.pos += sim_speed / 60; if (sim.pos >= sim.dur) sim.state = PL_ENDED; } }
@@ -240,6 +242,10 @@ int main(int argc, char** argv)
 			make_book("Empty Folder", 0, "x", 300, 300, 0.5);
 			make_book("Huge Cover", 3, "Chapter %d", 2400, 2400, 0.2); // over the size limit: placeholder
 		}
+		if (!one && !none) {
+			// A quick-save record newer than anything in state.tsv must win at start-up.
+			FILE* nf = fopen("tests/out/data/now.tsv", "w"); fprintf(nf, "Dune\t03 - Arrakis Part.mp3\t77\t%lld        \n", (long long)time(NULL) - 5000); fclose(nf);
+		}
 		art_ctx = make_ctx(SCR_W, ART_H); menu_ctx = make_ctx(SCR_W, MENU_H);
 		dec_init(); store_init(); bool snd = player_init(); art_init(); app_init(snd);
 		printf("books: %d\n", nbooks);
@@ -253,6 +259,7 @@ int main(int argc, char** argv)
 		check("7 books (empty folder skipped)", nbooks == 7);
 		check("natural chapter order", !strcmp(books[5].ch[1].name, "Chapter 2") && !strcmp(books[5].ch[9].name, "Chapter 10"));
 		check("junk file ignored", books[1].nch == 12);
+		check("quick-save record restored", books[1].cur == 2 && books[1].ch[2].pos == 77);
 
 		idle(2); snapshot("start_first_frame");
 		settle(2500); snapshot("home_carousel");
@@ -277,6 +284,10 @@ int main(int argc, char** argv)
 		tap(19 + 52 + 20, 116 + 120); idle(3); check("preset 1.25x", settings.speed == 125);
 		tap(120, 116 + 168); idle(5); check("Done closes; player untouched", sim.state == PL_PLAYING); snapshot("player_fast");
 		tap(214, 60); idle(3); tap(19 + 20, 116 + 120); idle(2); tap(120, 60); idle(3); check("back to 1x, closed by tapping outside", settings.speed == 100);
+		// Volume boost: the speaker button under the speed button, same kind of sheet.
+		tap(214, 100); idle(5); tap(19 + 2 * 52 + 20, 116 + 120); idle(3); check("boost preset 150%", settings.boost == 150 && sim_boost == 150 && settings.speed == 100);
+		drag(120, 200, 230, 200); check("boost slider clamps at 200%", settings.boost == 200); snapshot("boost_sheet");
+		tap(19 + 52 + 20, 116 + 120); idle(2); tap(120, 116 + 168); idle(5); check("boost 125%, sheet closed, still playing", settings.boost == 125 && sim.state == PL_PLAYING); snapshot("player_boosted");
 		tap(120, 282); idle(10); snapshot("player_paused");
 		check("paused", sim.state == PL_PAUSED);
 		tap(120, 282); tap(218, 282); tap(218, 282); tap(218, 282); idle(10);
@@ -294,12 +305,16 @@ int main(int argc, char** argv)
 
 		// Stop at end of chapter: the next chapter is loaded but paused, and the setting clears itself.
 		int cur0 = -1, lb = -1;
-		for (int i = 0; i < nbooks; i++) if (books[i].last_played) { lb = i; cur0 = books[i].cur; }
+		for (int i = 0; i < nbooks; i++) if (lb < 0 || books[i].last_played > books[lb].last_played) lb = i;
+		cur0 = books[lb].cur;
 		sim.pos = sim.dur - 0.05; idle(10); snapshot("stopped_end_of_chapter");
 		check("moved to next chapter, paused, one shot", books[lb].cur == cur0 + 1 && sim.state == PL_PAUSED && !settings.stop_eoc);
 		tap(200, 293); idle(5); check("mini play button resumes", sim.state == PL_PLAYING);
 		sim.pos = sim.dur - 0.05; idle(10); check("auto-advance plays", books[lb].cur == cur0 + 2 && sim.state == PL_PLAYING);
 
+		// The periodic save while playing is the small in-place record, and it is the right size.
+		{ uint64_t t0 = plat_time_ms(); while (plat_time_ms() - t0 < 15500) { idle(1); plat_sleep_ms(10); } }
+		{ struct stat sb; check("quick save written in place (1024 bytes)", stat("tests/out/data/now.tsv", &sb) == 0 && sb.st_size == 1024); }
 		// L / R.
 		printf("-- shoulder buttons\n");
 		sim.pos = 100; idle(2);

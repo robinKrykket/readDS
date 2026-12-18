@@ -304,6 +304,15 @@ void ui_icon(Icon ic, float cx, float cy, float s, Color c, Color under)
 		gfx_rect(cx - s * 0.17f, cy - h * 1.1f, s * 0.34f, h * 0.9f, under);
 		ui_rrect(cx - s * 0.07f, cy - h * 1.05f, s * 0.14f, h * 1.05f, s * 0.07f, c);
 		break;
+	case IC_VOLUME: // a speaker with two sound waves
+		gfx_rect(cx - h, cy - h * 0.38f, h * 0.5f, h * 0.76f, c);
+		gfx_tri(cx - h * 0.75f, cy, cx - h * 0.05f, cy - h * 0.95f, cx - h * 0.05f, cy + h * 0.95f, c);
+		for (int i = 0; i < 2; i++) {
+			float x = cx + h * (0.28f + 0.36f * (float)i), r = h * (0.4f + 0.3f * (float)i);
+			ui_line(x, cy - r, x + h * 0.14f, cy, s * 0.13f, c);
+			ui_line(x + h * 0.14f, cy, x, cy + r, s * 0.13f, c);
+		}
+		break;
 	case IC_BARS: { // a little equaliser that moves while playing
 		for (int i = 0; i < 3; i++) {
 			float ph = (float)ui_frame * (0.13f + 0.04f * (float)i) + (float)i * 1.9f;

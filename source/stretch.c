@@ -159,3 +159,22 @@ int st_drain(Stretch* s, int16_t* out, int max_frames)
 	}
 	return n;
 }
+
+void audio_boost(int16_t* samples, int count, int percent)
+{
+	if (percent <= 100) return;
+	if (percent > 200) percent = 200;
+	// Below the knee the sound is simply multiplied. Above it, the overshoot is squeezed into
+	// the headroom that is left: it approaches full scale but never reaches it.
+	const int knee = 24000, room = 32767 - knee;
+	for (int i = 0; i < count; i++) {
+		int v = samples[i] * percent / 100;
+		int a = v < 0 ? -v : v;
+		if (a > knee) {
+			int over = a - knee;
+			a = knee + (int)((int64_t)room * over / (room + over));
+			v = v < 0 ? -a : a;
+		}
+		samples[i] = (int16_t)v;
+	}
+}

@@ -20,3 +20,7 @@ int st_get(Stretch* s, float tempo, int16_t* out, int max_frames);
 int st_drain(Stretch* s, int16_t* out, int max_frames);
 // Input frames taken in but not yet turned into output.
 int st_buffered(const Stretch* s);
+
+// Volume boost: make `count` samples louder, 100 (unchanged) to 200 percent. Peaks that would
+// overshoot are rounded off smoothly instead of being chopped flat, which is what crackles.
+void audio_boost(int16_t* samples, int count, int percent);

@@ -46,7 +46,7 @@ void ui_wave(float x, float y, float w, float h, float frac, unsigned seed, Colo
 void ui_switch(float x, float y, bool on); // 34 x 20 toggle
 
 typedef enum {
-	IC_PLAY, IC_PAUSE, IC_BACK, IC_PREV, IC_NEXT, IC_RW, IC_FF, IC_LIST, IC_BOOKS, IC_GEAR, IC_CHECK, IC_POWER, IC_BARS,
+	IC_PLAY, IC_PAUSE, IC_BACK, IC_PREV, IC_NEXT, IC_RW, IC_FF, IC_LIST, IC_BOOKS, IC_GEAR, IC_CHECK, IC_POWER, IC_BARS, IC_VOLUME,
 } Icon;
 void ui_icon(Icon ic, float cx, float cy, float size, Color c, Color under);
 unsigned ui_hash(const char* s);
