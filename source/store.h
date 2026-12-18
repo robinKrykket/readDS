@@ -35,6 +35,7 @@ typedef struct {
 	bool rewind;             // go back a little when resuming after a long break
 	bool lefty;              // rotate everything 180 degrees
 	int sort;
+	int speed;               // playback speed in percent, 100 .. 200
 } Settings;
 
 extern Book books[MAX_BOOKS];

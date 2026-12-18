@@ -115,9 +115,11 @@ void player_play(const char* path, double start, bool paused)
 void player_stop(void) { sim.state = PL_STOPPED; }
 void player_set_paused(bool p) { if (sim.state == PL_PLAYING || sim.state == PL_PAUSED) sim.state = p ? PL_PAUSED : PL_PLAYING; }
 void player_seek(double s) { if (s < 0) s = 0; if (s > sim.dur - 2) s = sim.dur - 2; sim.pos = s; printf("    [player] seek %.0f\n", s); }
+static float sim_speed = 1;
+void player_set_speed(float t) { sim_speed = t; printf("    [player] speed %.2f\n", t); }
 void player_get(PlInfo* o) { *o = sim; }
 bool player_active(void) { return sim.state == PL_PLAYING; }
-static void sim_tick(void) { if (sim.state == PL_PLAYING) { sim.pos += 1.0 / 60; if (sim.pos >= sim.dur) sim.state = PL_ENDED; } }
+static void sim_tick(void) { if (sim.state == PL_PLAYING) { sim.pos += sim_speed / 60; if (sim.pos >= sim.dur) sim.state = PL_ENDED; } }
 
 // --- harness ------------------------------------------------------------------------------------
 static CGContextRef make_ctx(int w, int h)
@@ -267,6 +269,14 @@ int main(int argc, char** argv)
 		check("player started", sim.state == PL_PLAYING);
 		sim.pos = 431; idle(30); snapshot("player_playing");
 		drag(30, 215, 180, 215); snapshot("player_scrubbed");
+		// Playback speed: the button under the chapters button opens a slider with presets.
+		tap(214, 60); idle(5); snapshot("speed_sheet");
+		tap(19 + 2 * 52 + 20, 116 + 120); idle(3); check("preset 1.5x", settings.speed == 150 && sim_speed == 1.5f);
+		drag(34, 200, 34 + 43, 200); check("slider to 1.25x", settings.speed == 125);
+		drag(77, 200, 230, 204); check("slider clamps at 2x", settings.speed == 200); snapshot("speed_2x");
+		tap(19 + 52 + 20, 116 + 120); idle(3); check("preset 1.25x", settings.speed == 125);
+		tap(120, 116 + 168); idle(5); check("Done closes; player untouched", sim.state == PL_PLAYING); snapshot("player_fast");
+		tap(214, 60); idle(3); tap(19 + 20, 116 + 120); idle(2); tap(120, 60); idle(3); check("back to 1x, closed by tapping outside", settings.speed == 100);
 		tap(120, 282); idle(10); snapshot("player_paused");
 		check("paused", sim.state == PL_PAUSED);
 		tap(120, 282); tap(218, 282); tap(218, 282); tap(218, 282); idle(10);
@@ -278,9 +288,9 @@ int main(int argc, char** argv)
 		tap(26, 24); idle(15); snapshot("home_with_mini");
 		tap(176, 210); idle(15); snapshot("settings");
 		tap(120, 70); tap(120, 112); tap(120, 238); tap(120, 262); idle(5); snapshot("settings_changed");
-		check("settings toggled", !settings.lr_on && settings.skip_back == 10 && settings.shutoff_min == 15 && settings.stop_eoc);
+		check("L / R off by default, on after a tap", settings.lr_on && settings.skip_back == 10 && settings.shutoff_min == 15 && settings.stop_eoc);
 		drag(120, 250, 120, 60); snapshot("settings_scrolled");
-		drag(120, 60, 120, 300); tap(120, 70); idle(3); check("L/R back on", settings.lr_on);
+		drag(120, 60, 120, 300);
 
 		// Stop at end of chapter: the next chapter is loaded but paused, and the setting clears itself.
 		int cur0 = -1, lb = -1;

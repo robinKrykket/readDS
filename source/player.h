@@ -21,6 +21,8 @@ void player_play(const char* path, double start, bool paused);
 void player_stop(void);
 void player_set_paused(bool paused);
 void player_seek(double sec);
+// Playback speed, 1.0 (normal) to 2.0, without changing the pitch. Takes effect within a second.
+void player_set_speed(float tempo);
 void player_get(PlInfo* out);
 // True while audio is (or is about to be) audible: used for the sleep/lid policy.
 bool player_active(void);

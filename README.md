@@ -7,7 +7,8 @@ cover, the right (touch) screen is the menu. Dark interface with a neon blue glo
 
 Built and exercised on a desktop only so far (see [Tests](#tests)). The audio engine is taken
 from StreetCast, which plays on real hardware. Three things are new and have **not yet run on a
-console**: the sideways drawing and touch mapping, cover textures, and the chapter hand-off.
+console**: the sideways drawing and touch mapping, cover textures, the chapter hand-off, and faster playback
+(which also costs extra processor time, so listen for stutter at 2x on an original 3DS).
 If covers appear upside down or the picture is turned the wrong way, that is where to look
 (`gfx_image_new` and `gfx3ds_portrait` in `source/gfx_3ds.c`).
 
@@ -38,7 +39,8 @@ Hold the console turned a quarter turn anticlockwise, top screen on the left.
 | Tap a book, then tap it again | Preview it on the left screen, then open it |
 | Press and hold a book | Mark as finished / Start over |
 | Drag | Scroll; scrub along the waveform |
-| L / R tap | Skip back / forward (30 s by default) |
+| Speed button (under the chapters button in the player) | Playback speed, 1x to 2x: a slider in 0.05x steps, plus 1x / 1.25x / 1.5x / 2x. The pitch stays the same |
+| L / R tap | Skip back / forward (30 s by default). **Off until turned on in Settings** |
 | Hold L 3 s | Start of the chapter, or the previous chapter when already at the start |
 | Hold R 5 s | Next chapter |
 | START or SELECT | Quit (the position is saved) |
@@ -46,7 +48,7 @@ Hold the console turned a quarter turn anticlockwise, top screen on the left.
 With nothing playing, the left screen cycles through your books every 3 seconds, most recently
 played first. Listening with the lid closed works through headphones, as in StreetCast.
 
-Settings: L / R on or off, skip lengths, L / R with the lid closed, auto shutoff (15 min to
+Settings: L / R buttons (off by default), skip lengths, L / R with the lid closed, auto shutoff (15 min to
 2 h after the lid closes), stop at end of chapter, rewind 10 s on resuming after 5 minutes,
 and a left-handed grip that flips both screens.
 
@@ -70,6 +72,7 @@ to `/3ds/` on the SD card and start it from the Homebrew Launcher.
 | `source/ui.c` | Glow, ring, waveform, text layout, icons |
 | `source/gfx_3ds.c` | citro2d drawing backend, textures |
 | `source/player.c`, `decoder.c` | Audio thread (NDSP) and MP3 decoding (mpg123) |
+| `source/stretch.c` | Faster playback without changing pitch |
 | `source/store.c` | Library scan, saved positions, settings |
 | `source/art.c` | Cover decoding (stb_image), scaling, blur, cache, background worker |
 
@@ -79,7 +82,7 @@ to `/3ds/` on the SD card and start it from the Homebrew Launcher.
 logic, library scan and cover pipeline with a CoreGraphics renderer and a simulated audio
 player, checks behaviour (resume, chapter hand-off, L / R holds, auto shutoff, finishing a
 book) and writes screenshots to `tests/out/shots/`. `--one` and `--none` cover a single-book
-and an empty library.
+and an empty library. `tests/stretch_test.c` checks the speed-up code (length, pitch, no clicks).
 
 ## Credits
 

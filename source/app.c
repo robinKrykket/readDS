@@ -37,6 +37,7 @@ static int order[MAX_BOOKS];  // shelf order
 static int recent[MAX_BOOKS]; // most recently played first
 static int sel_book = -1;     // selected on the shelf
 static int sheet_book = -1;   // book whose options sheet is open
+static bool speed_open, speed_drag; // the playback speed sheet
 
 static char toast_msg[160];
 static int toast_t;
@@ -777,6 +778,14 @@ static void sheet_draw(void)
 
 // --- player -------------------------------------------------------------------------------------
 
+// "1x", "1.5x", "1.25x"
+static void fmt_speed(int pct_v, char* out, size_t cap)
+{
+	if (pct_v % 100 == 0) snprintf(out, cap, "%dx", pct_v / 100);
+	else if (pct_v % 10 == 0) snprintf(out, cap, "%d.%dx", pct_v / 100, pct_v % 100 / 10);
+	else snprintf(out, cap, "%d.%02dx", pct_v / 100, pct_v % 100);
+}
+
 #define WAVE_X 16.0f
 #define WAVE_Y 200.0f
 #define WAVE_W 208.0f
@@ -805,8 +814,12 @@ static void player_update(void)
 		go(player_back);
 		return;
 	}
-	if (hit(SCR_W - 52, 0, 52, 48)) {
+	if (hit(SCR_W - 52, 0, 52, 42)) {
 		chapters_enter();
+		return;
+	}
+	if (hit(SCR_W - 52, 42, 52, 40)) {
+		speed_open = true;
 		return;
 	}
 	double dur = pi.dur > 0 ? pi.dur : books[loaded].ch[books[loaded].cur].dur;
@@ -839,9 +852,19 @@ static void player_draw(void)
 	const Book* b = &books[loaded];
 	const Chapter* c = &b->ch[b->cur];
 	draw_back();
-	bool pl = pressing(SCR_W - 52, 0, 52, 48);
+	bool pl = pressing(SCR_W - 52, 0, 52, 42);
 	gfx_circle(SCR_W - 26, 24, 15, pl ? C_CARD2 : C_CARD);
 	ui_icon(IC_LIST, SCR_W - 26, 24, 13, C_TEXT, 0);
+	// Playback speed, under the chapters button. Lit up when it is not normal speed.
+	bool ps = pressing(SCR_W - 52, 42, 52, 40), fast = settings.speed != 100;
+	if (fast) ui_glow(SCR_W - 41, 45, 30, 30, 15, C_ACC, 0.6f);
+	gfx_circle(SCR_W - 26, 60, 15, ps ? C_CARD2 : C_CARD);
+	ui_icon(IC_FF, SCR_W - 26, 60, 12, fast ? C_ACC : C_TEXT, 0);
+	if (fast) {
+		char sp[24];
+		fmt_speed(settings.speed, sp, sizeof(sp));
+		ui_text_center(sp, SCR_W - 26, 78, 0.32f, C_ACC);
+	}
 
 	// Whole-book progress ring.
 	float f = book_frac(b);
@@ -894,6 +917,88 @@ static void player_draw(void)
 			ui_icon(i == 0 ? IC_PREV : IC_NEXT, x, TR_Y, 13, p ? C_ACC : C_TEXT, 0);
 		}
 	}
+}
+
+// --- playback speed sheet -----------------------------------------------------------------------
+
+#define SP_X 10.0f
+#define SP_Y 116.0f
+#define SP_W 220.0f
+#define SP_H 196.0f
+#define SP_TRACK_X 34.0f
+#define SP_TRACK_W 172.0f
+#define SP_TRACK_Y (SP_Y + 84)
+#define SP_PRESET_Y (SP_Y + 108)
+static const int speed_presets[4] = {100, 125, 150, 200};
+static float preset_x(int i) { return SP_X + 9 + (float)i * 52; }
+
+static void set_speed(int pct_v)
+{
+	if (pct_v < 100) pct_v = 100;
+	if (pct_v > 200) pct_v = 200;
+	if (pct_v == settings.speed) return;
+	settings.speed = pct_v;
+	player_set_speed((float)pct_v / 100.0f);
+	settings_touch();
+}
+
+static void speed_update(void)
+{
+	if (T.active && T.frames == 0 && in_rect(T.x0, T.y0, SP_X + 6, SP_TRACK_Y - 18, SP_W - 12, 36)) speed_drag = true;
+	if (speed_drag) {
+		if (T.active) {
+			// The slider moves in steps of 0.05x.
+			float f = ((float)T.x - SP_TRACK_X) / SP_TRACK_W;
+			set_speed(100 + (int)(f * 20 + 0.5f) * 5);
+		} else {
+			speed_drag = false;
+			store_flush();
+		}
+		return;
+	}
+	for (int i = 0; i < 4; i++)
+		if (hit(preset_x(i), SP_PRESET_Y, 46, 32)) {
+			set_speed(speed_presets[i]);
+			store_flush();
+		}
+	if (hit(SP_X + 12, SP_Y + 150, SP_W - 24, 36) || (T.tap && !in_rect(T.x0, T.y0, SP_X, SP_Y, SP_W, SP_H))) {
+		speed_open = false;
+		store_flush();
+	}
+}
+
+static void speed_draw(void)
+{
+	gfx_rect(0, 0, SCR_W, MENU_H, 0x000000A8u);
+	ui_glow(SP_X, SP_Y, SP_W, SP_H, 18, C_ACC, 0.5f);
+	ui_rrect(SP_X, SP_Y, SP_W, SP_H, 18, C_CARD);
+	ui_text_center("Playback speed", SCR_W / 2, SP_Y + 12, TS_SMALL, C_TEXT2);
+	char t[24];
+	fmt_speed(settings.speed, t, sizeof(t));
+	ui_text_center(t, SCR_W / 2, SP_Y + 30, 0.92f, C_TEXT);
+
+	float f = (float)(settings.speed - 100) / 100.0f, kx = SP_TRACK_X + SP_TRACK_W * f;
+	ui_rrect(SP_TRACK_X, SP_TRACK_Y - 2, SP_TRACK_W, 4, 2, C_TRACK);
+	if (f > 0) {
+		ui_rrect(SP_TRACK_X - 1, SP_TRACK_Y - 4, kx - SP_TRACK_X + 2, 8, 4, ui_alpha(C_ACC, 0.25f));
+		ui_rrect(SP_TRACK_X, SP_TRACK_Y - 2, kx - SP_TRACK_X, 4, 2, C_ACC);
+	}
+	gfx_circle(kx, SP_TRACK_Y, speed_drag ? 15 : 12, ui_alpha(C_ACC, 0.3f));
+	gfx_circle(kx, SP_TRACK_Y, speed_drag ? 10 : 8, 0xFFFFFFFFu);
+	ui_text("1x", SP_TRACK_X - 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
+	ui_text_right("2x", SP_TRACK_X + SP_TRACK_W + 4, SP_TRACK_Y + 9, 0.3f, C_DIM);
+
+	for (int i = 0; i < 4; i++) {
+		float x = preset_x(i);
+		bool on = settings.speed == speed_presets[i], p = pressing(x, SP_PRESET_Y, 46, 32);
+		if (on) ui_glow(x, SP_PRESET_Y, 46, 32, 16, C_ACC, 0.6f);
+		ui_rrect(x, SP_PRESET_Y, 46, 32, 16, on ? C_ACC : p ? 0x3A3A48FFu : C_CARD2);
+		fmt_speed(speed_presets[i], t, sizeof(t));
+		ui_text_center(t, x + 23, SP_PRESET_Y + 9, TS_SMALL, on ? C_ON_ACC : C_TEXT);
+	}
+	bool pd = pressing(SP_X + 12, SP_Y + 150, SP_W - 24, 36);
+	ui_rrect(SP_X + 12, SP_Y + 150, SP_W - 24, 36, 18, pd ? 0x3A3A48FFu : C_CARD2);
+	ui_text_center("Done", SCR_W / 2, SP_Y + 160, TS_BODY, C_TEXT);
 }
 
 // --- chapters -----------------------------------------------------------------------------------
@@ -1050,6 +1155,7 @@ void app_init(bool sound_ok)
 	now_ms = plat_time_ms();
 	last_save_ms = now_ms;
 	rebuild_orders();
+	player_set_speed((float)settings.speed / 100.0f);
 	if (!sound_ok) toast("Sound isn't available: /3ds/dspfirm.cdc is missing");
 }
 
@@ -1067,6 +1173,8 @@ bool app_update(const Input* in)
 
 	if (sheet_book >= 0) {
 		sheet_update();
+	} else if (speed_open && screen == SC_PLAYER) {
+		speed_update();
 	} else if (mini_visible() && T.tap && in_rect(T.x0, T.y0, MINI_X, MINI_Y - 4, MINI_W, MINI_H + 8)) {
 		if ((float)T.x0 > MINI_X + MINI_W - 46) toggle_pause();
 		else {
@@ -1099,6 +1207,7 @@ void app_draw_menu(void)
 	if (trans < 1) gfx_rect(0, 0, SCR_W, MENU_H, ui_alpha(C_BG, 1 - ui_ease(trans)));
 	if (mini_visible()) draw_mini();
 	if (sheet_book >= 0) sheet_draw();
+	if (speed_open && screen == SC_PLAYER) speed_draw();
 	draw_toast();
 }
 

@@ -14,8 +14,8 @@
 Book books[MAX_BOOKS];
 int nbooks;
 Settings settings = {
-	.lr_on = true, .skip_back = 30, .skip_fwd = 30, .lid_buttons = false, .shutoff_min = 0,
-	.stop_eoc = false, .rewind = true, .lefty = false, .sort = SORT_RECENT,
+	.lr_on = false, .skip_back = 30, .skip_fwd = 30, .lid_buttons = false, .shutoff_min = 0,
+	.stop_eoc = false, .rewind = true, .lefty = false, .sort = SORT_RECENT, .speed = 100,
 };
 
 static volatile bool state_dirty;
@@ -94,12 +94,14 @@ static void settings_load(void)
 		else if (!strcmp(line, "stop_eoc")) settings.stop_eoc = v != 0;
 		else if (!strcmp(line, "rewind")) settings.rewind = v != 0;
 		else if (!strcmp(line, "lefty")) settings.lefty = v != 0;
+		else if (!strcmp(line, "speed")) settings.speed = v;
 		else if (!strcmp(line, "sort")) settings.sort = v == SORT_AZ ? SORT_AZ : SORT_RECENT;
 	}
 	fclose(f);
 	static const int back[] = {10, 15, 30}, fwd[] = {15, 30, 45, 60};
 	settings.skip_back = clamp_opt(settings.skip_back, back, 3, 30);
 	settings.skip_fwd = clamp_opt(settings.skip_fwd, fwd, 4, 30);
+	if (settings.speed < 100 || settings.speed > 200) settings.speed = 100;
 	if (settings.shutoff_min < 0 || settings.shutoff_min > 12 * 60) settings.shutoff_min = 0;
 }
 
@@ -108,9 +110,9 @@ static void settings_save(void)
 	char tmp[300];
 	FILE* f = save_begin("settings.txt", tmp, sizeof(tmp));
 	if (!f) return;
-	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_buttons=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\n",
+	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_buttons=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\nspeed=%d\n",
 		settings.lr_on, settings.skip_back, settings.skip_fwd, settings.lid_buttons, settings.shutoff_min,
-		settings.stop_eoc, settings.rewind, settings.lefty, settings.sort);
+		settings.stop_eoc, settings.rewind, settings.lefty, settings.sort, settings.speed);
 	save_end(f, "settings.txt", tmp);
 }
 

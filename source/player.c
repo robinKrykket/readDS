@@ -7,11 +7,13 @@
 
 #include "decoder.h"
 #include "plat.h"
+#include "stretch.h"
 #include "util.h"
 
 #define CHANNEL 0
 #define NBUF 6
 #define BUF_FRAMES 4096
+#define TMP_FRAMES 2048
 
 // One Session per player_play() call. Starting a new one never blocks the UI: the new thread
 // first waits for the previous session's thread to wind down (closing a file can take a moment).
@@ -31,6 +33,7 @@ static Session* cur;
 static PlInfo info;
 static ndspWaveBuf wb[NBUF];
 static s16* pcm;
+static volatile float speed = 1.0f;
 
 static void bufs_reset(void)
 {
@@ -90,6 +93,15 @@ static void session_thread(void* arg)
 	int applied_gen = 0, rate = 0, channels = 2;
 	double seek_pending = s->start > 1.0 ? s->start : -1.0;
 	bool started = false, eof = false, failed = false;
+	// Faster playback. If there is no memory for it, everything simply plays at normal speed.
+	Stretch* st = st_new();
+	int16_t* tmp = st ? malloc(TMP_FRAMES * 2 * sizeof(int16_t)) : NULL;
+	if (st && !tmp) {
+		st_free(st);
+		st = NULL;
+	}
+	bool in_eof = false;      // the decoder has reached the end of the file
+	float queued_tempo = 1.0f; // speed of the audio waiting in the DSP's buffers
 	char err[128] = "";
 
 	while (!s->quit) {
@@ -103,7 +115,8 @@ static void session_thread(void* arg)
 		if (seek_pending >= 0 && dec_rate(d) > 0) {
 			if (dec_seek(d, seek_pending)) {
 				bufs_reset();
-				eof = false;
+				if (st) st_reset(st);
+				eof = in_eof = false;
 			}
 			seek_pending = -1;
 		}
@@ -112,7 +125,8 @@ static void session_thread(void* arg)
 		if (ndspChnIsPaused(CHANNEL) != paused) ndspChnSetPaused(CHANNEL, paused);
 
 		int q = queued_frames();
-		double pos = rate ? dec_tell(d) - (double)q / rate : -1;
+		// Where the listener is: what has been decoded, less what is still waiting to be heard.
+		double pos = rate ? dec_tell(d) - ((double)(st ? st_buffered(st) : 0) + (double)q * queued_tempo) / rate : -1;
 		if (pos < 0 && rate) pos = 0;
 		double dur = dec_duration(d);
 
@@ -137,11 +151,42 @@ static void session_thread(void* arg)
 			continue;
 		}
 
-		int n = dec_read(d, wb[bi].data_pcm16, BUF_FRAMES);
-		if (n > 0) {
+		// Fill this buffer: straight from the decoder at normal speed, or through the
+		// time-stretcher when playing faster (or while it still holds audio to hand back).
+		float tempo = st ? speed : 1.0f;
+		int16_t* out = wb[bi].data_pcm16;
+		bool stretch = st && (tempo > 1.001f || st_buffered(st) > 0);
+		bool skip_pass = false;
+		int n = 0;
+		for (;;) {
+			if (stretch) {
+				n += (tempo > 1.001f && !in_eof) ? st_get(st, tempo, out + n * channels, BUF_FRAMES - n)
+				                                 : st_drain(st, out + n * channels, BUF_FRAMES - n);
+				if (n >= BUF_FRAMES / 2 || in_eof || tempo <= 1.001f) break;
+			}
+			int want = BUF_FRAMES;
+			if (stretch) {
+				want = st_room(st);
+				if (want > TMP_FRAMES) want = TMP_FRAMES;
+				if (want <= 0) break;
+			}
+			int m = in_eof ? 0 : dec_read(d, stretch ? tmp : out, want);
+			if (m < 0) {
+				dec_error(d, err, sizeof(err));
+				failed = true;
+				break;
+			}
+			if (m == 0) {
+				in_eof = true;
+				if (!stretch) break;
+				continue; // hand back what the stretcher still holds
+			}
 			// Resuming mid-chapter: don't let the first moments of the file be heard before the
 			// seek (which needs the format, known only now) happens on the next pass.
-			if (seek_pending >= 0 && !started) continue;
+			if (seek_pending >= 0 && !started) {
+				skip_pass = true;
+				break;
+			}
 			if (dec_format_gen(d) != applied_gen) {
 				// Sample rate / channel count changed (first frame, or a file joined from parts).
 				// Let audio already queued in the old format finish first.
@@ -152,18 +197,29 @@ static void session_thread(void* arg)
 				ndspChnSetFormat(CHANNEL, channels == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
 				ndspChnSetRate(CHANNEL, (float)rate);
 				applied_gen = dec_format_gen(d);
+				if (st) st_config(st, rate, channels);
+				n = 0;
 			}
+			if (!stretch) {
+				n = m;
+				break;
+			}
+			st_put(st, tmp, m);
+		}
+		if (failed) break;
+		if (skip_pass) {
+			if (st) st_reset(st);
+			continue;
+		}
+		if (n > 0) {
 			wb[bi].nsamples = (u32)n;
-			DSP_FlushDataCache(wb[bi].data_pcm16, (u32)(n * channels * 2));
+			DSP_FlushDataCache(out, (u32)(n * channels * 2));
 			ndspChnWaveBufAdd(CHANNEL, &wb[bi]);
 			started = true;
+			queued_tempo = tempo;
 			publish(s, PL_PLAYING, pos, dur, NULL);
-		} else if (n == 0) {
+		} else if (in_eof && (!st || st_buffered(st) == 0)) {
 			eof = true;
-		} else {
-			dec_error(d, err, sizeof(err));
-			failed = true;
-			break;
 		}
 	}
 
@@ -172,6 +228,8 @@ static void session_thread(void* arg)
 	else if (failed) publish(s, PL_ERROR, -1, 0, err[0] ? err : "Playback failed.");
 	bufs_reset();
 	dec_close(d);
+	st_free(st);
+	free(tmp);
 }
 
 bool player_init(void)
@@ -279,6 +337,13 @@ void player_seek(double sec)
 		info.pos = sec;
 	}
 	LightLock_Unlock(&lock);
+}
+
+void player_set_speed(float tempo)
+{
+	if (tempo < 1.0f) tempo = 1.0f;
+	if (tempo > 2.0f) tempo = 2.0f;
+	speed = tempo;
 }
 
 void player_get(PlInfo* out)

@@ -7,6 +7,6 @@ cd "$(dirname "$0")/.."
 mkdir -p tests/out
 cc -fobjc-arc -g -fsanitize=address,undefined -Wall -Wno-unused-value \
    -DAPP_DIR='"tests/out/data"' -DBOOKS_DIR='"tests/out/audiobooks"' \
-   tests/preview.m source/app.c source/ui.c source/util.c source/store.c source/art.c source/plat.c \
+   tests/preview.m source/app.c source/ui.c source/util.c source/store.c source/art.c source/plat.c source/stretch.c \
    -framework Cocoa -framework CoreText -lpthread -o tests/out/preview_bin
 ./tests/out/preview_bin "$@"
