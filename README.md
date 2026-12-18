@@ -3,6 +3,22 @@
 An audiobook player for the Nintendo 3DS, held sideways like a book. The left screen shows the
 cover, the right (touch) screen is the menu. Dark interface with a neon blue glow.
 
+| Home | Bookshelf |
+| --- | --- |
+| ![Home: cover carousel on the left, Continue card on the right](docs/screenshots/home.png) | ![Bookshelf with a book selected and previewed](docs/screenshots/shelf.png) |
+
+| Player | Chapters |
+| --- | --- |
+| ![Player with progress ring, waveform scrubber and transport](docs/screenshots/player.png) | ![Chapter list with percent listened](docs/screenshots/chapters.png) |
+
+| Playback speed | Settings |
+| --- | --- |
+| ![Playback speed slider](docs/screenshots/speed.png) | ![Settings](docs/screenshots/settings.png) |
+
+*Each picture shows both screens as held: artwork on the left, touch menu on the right.
+Screenshots come from the desktop preview harness (see [Tests](#tests)) with made-up covers; it
+uses a different font and renderer from the console, so details differ slightly on a real 3DS.*
+
 ## Status
 
 Built and exercised on a desktop only so far (see [Tests](#tests)). The audio engine is taken
@@ -49,7 +65,9 @@ Hold the console turned a quarter turn anticlockwise, top screen on the left.
 With nothing playing, the left screen cycles through your books every 3 seconds, most recently
 played first. Listening with the lid closed works through headphones, as in StreetCast.
 
-Settings: L / R buttons (off by default), skip lengths, L / R with the lid closed, auto shutoff (15 min to
+Settings: L / R while open (off by default), skip lengths, L + R while closed (no function,
+scrub and skip, or right / left as a play-pause button; a console paused this way stays awake
+so the button can start it again, until the lid opens or auto shutoff fires), auto shutoff (15 min to
 2 h after the lid closes), stop at end of chapter, rewind 10 s on resuming after 5 minutes,
 and a left-handed grip that flips both screens.
 

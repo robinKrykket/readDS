@@ -25,11 +25,13 @@ typedef struct {
 } Book;
 
 enum { SORT_RECENT = 0, SORT_AZ = 1 };
+// What L and R do while the lid is closed.
+enum { LID_NONE = 0, LID_SKIP = 1, LID_R_PAUSE = 2, LID_L_PAUSE = 3 };
 
 typedef struct {
-	bool lr_on;              // L / R skip buttons enabled
+	bool lr_on;              // L / R skip buttons enabled while the lid is open
 	int skip_back, skip_fwd; // seconds
-	bool lid_buttons;        // opt-in: L / R keep working while the lid is closed
+	int lid_mode;            // LID_*: what L / R do while the lid is closed
 	int shutoff_min;         // auto shutoff this long after the lid closes; 0 = off
 	bool stop_eoc;           // pause when the current chapter ends (one shot)
 	bool rewind;             // go back a little when resuming after a long break

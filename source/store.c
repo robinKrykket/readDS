@@ -14,7 +14,7 @@
 Book books[MAX_BOOKS];
 int nbooks;
 Settings settings = {
-	.lr_on = false, .skip_back = 30, .skip_fwd = 30, .lid_buttons = false, .shutoff_min = 0,
+	.lr_on = false, .skip_back = 30, .skip_fwd = 30, .lid_mode = LID_NONE, .shutoff_min = 0,
 	.stop_eoc = false, .rewind = true, .lefty = false, .sort = SORT_RECENT, .speed = 100, .boost = 100,
 };
 
@@ -89,7 +89,8 @@ static void settings_load(void)
 		if (!strcmp(line, "lr_on")) settings.lr_on = v != 0;
 		else if (!strcmp(line, "skip_back")) settings.skip_back = v;
 		else if (!strcmp(line, "skip_fwd")) settings.skip_fwd = v;
-		else if (!strcmp(line, "lid_buttons")) settings.lid_buttons = v != 0;
+		else if (!strcmp(line, "lid_buttons")) settings.lid_mode = v ? LID_SKIP : LID_NONE; // older versions
+		else if (!strcmp(line, "lid_mode")) settings.lid_mode = v >= LID_NONE && v <= LID_L_PAUSE ? v : LID_NONE;
 		else if (!strcmp(line, "shutoff_min")) settings.shutoff_min = v;
 		else if (!strcmp(line, "stop_eoc")) settings.stop_eoc = v != 0;
 		else if (!strcmp(line, "rewind")) settings.rewind = v != 0;
@@ -112,8 +113,8 @@ static void settings_save(void)
 	char tmp[300];
 	FILE* f = save_begin("settings.txt", tmp, sizeof(tmp));
 	if (!f) return;
-	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_buttons=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\nspeed=%d\nboost=%d\n",
-		settings.lr_on, settings.skip_back, settings.skip_fwd, settings.lid_buttons, settings.shutoff_min,
+	fprintf(f, "lr_on=%d\nskip_back=%d\nskip_fwd=%d\nlid_mode=%d\nshutoff_min=%d\nstop_eoc=%d\nrewind=%d\nlefty=%d\nsort=%d\nspeed=%d\nboost=%d\n",
+		settings.lr_on, settings.skip_back, settings.skip_fwd, settings.lid_mode, settings.shutoff_min,
 		settings.stop_eoc, settings.rewind, settings.lefty, settings.sort, settings.speed, settings.boost);
 	save_end(f, "settings.txt", tmp);
 }

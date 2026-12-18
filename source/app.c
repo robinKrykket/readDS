@@ -32,6 +32,8 @@ static PlInfo pi;
 static int loaded = -1; // book in the player, -1 = none
 static uint64_t paused_since, last_save_ms;
 static bool err_shown, quit_requested;
+static bool lid_was_open = true;
+static bool hold_awake; // see app_hold_awake
 
 static int order[MAX_BOOKS];  // shelf order
 static int recent[MAX_BOOKS]; // most recently played first
@@ -340,7 +342,19 @@ static void shoulder(const Input* in)
 {
 	static uint64_t l_since, r_since; // when the current hold began (0 = not held)
 	static bool l_done, r_done;       // long-press action already fired for this hold
-	if (!settings.lr_on || loaded < 0) {
+	// Open and closed are separate settings: skipping while open, and one of four jobs while shut.
+	bool closed = !lid_was_open;
+	if (closed && (settings.lid_mode == LID_R_PAUSE || settings.lid_mode == LID_L_PAUSE)) {
+		unsigned key = settings.lid_mode == LID_R_PAUSE ? K_R : K_L; // the other button does nothing
+		if ((in->down & key) && loaded >= 0) {
+			toggle_pause();
+			hold_awake = pi.state == PL_PAUSED;
+		}
+		l_since = r_since = 0;
+		return;
+	}
+	bool skip_on = closed ? settings.lid_mode == LID_SKIP : settings.lr_on;
+	if (!skip_on || loaded < 0) {
 		l_since = r_since = 0;
 		return;
 	}
@@ -364,10 +378,11 @@ static void shoulder(const Input* in)
 
 // --- auto shutoff -------------------------------------------------------------------------------
 
-static bool lid_was_open = true, shutoff_fired;
+static bool shutoff_fired;
 static uint64_t lid_closed_at;
 
 bool app_shutoff_fired(void) { return shutoff_fired; }
+bool app_hold_awake(void) { return hold_awake; }
 
 void app_lid(bool open, uint64_t now)
 {
@@ -377,6 +392,7 @@ void app_lid(bool open, uint64_t now)
 			toast("Auto shutoff paused playback");
 		}
 		lid_was_open = true;
+		hold_awake = false;
 		return;
 	}
 	if (lid_was_open) {
@@ -386,11 +402,16 @@ void app_lid(bool open, uint64_t now)
 	}
 	if (shutoff_fired || settings.shutoff_min <= 0) return;
 	if (now - lid_closed_at < (uint64_t)settings.shutoff_min * 60000ULL) return;
-	if (!player_active()) return;
-	player_set_paused(true);
-	paused_since = now;
-	player_sync();
-	save_now();
+	if (player_active()) {
+		player_set_paused(true);
+		paused_since = now;
+		player_sync();
+		save_now();
+	} else if (!hold_awake) {
+		return;
+	}
+	// Also ends the wait after a button pause, so a forgotten console doesn't run flat.
+	hold_awake = false;
 	shutoff_fired = true;
 }
 
@@ -1136,7 +1157,7 @@ static void settings_update(void)
 	case 0: settings.lr_on = !settings.lr_on; break;
 	case 1: settings.skip_back = next_opt(skip_back_opts, 3, settings.skip_back); break;
 	case 2: settings.skip_fwd = next_opt(skip_fwd_opts, 4, settings.skip_fwd); break;
-	case 3: settings.lid_buttons = !settings.lid_buttons; break;
+	case 3: settings.lid_mode = (settings.lid_mode + 1) % 4; break;
 	case 4: settings.shutoff_min = next_opt(shutoff_opts, 7, settings.shutoff_min); break;
 	case 5: settings.stop_eoc = !settings.stop_eoc; break;
 	case 6: settings.rewind = !settings.rewind; break;
@@ -1150,11 +1171,11 @@ static void settings_update(void)
 static void settings_draw(void)
 {
 	static const char* labels[SET_N] = {
-		"L / R buttons", "Skip back", "Skip forward", "L / R with lid closed",
+		"L / R while open", "Skip back", "Skip forward", "L + R while closed",
 		"Auto shutoff", "Stop at end of chapter", "Rewind on resume", "Left-handed grip",
 	};
 	static const char* hints[SET_N] = {
-		"Tap to skip, hold for chapters", "Tapping L", "Tapping R", "Skip without opening the lid",
+		"Tap to skip, hold for chapters", "Tapping L", "Tapping R", "What the buttons do when shut",
 		"After the lid is closed", "Pauses once, then turns off", "10 s back after a long break", "Flips both screens",
 	};
 	for (int i = 0; i < SET_N; i++) {
@@ -1169,7 +1190,20 @@ static void settings_draw(void)
 		case 0: toggle = true; on = settings.lr_on; break;
 		case 1: snprintf(v, sizeof(v), "%d s", settings.skip_back); break;
 		case 2: snprintf(v, sizeof(v), "%d s", settings.skip_fwd); break;
-		case 3: toggle = true; on = settings.lid_buttons; break;
+		case 3: {
+			static const char* modes[4] = {"No function", "Scrub and skip", "Right", "Left"};
+			snprintf(v, sizeof(v), "%s", modes[settings.lid_mode & 3]);
+			if (settings.lid_mode == LID_R_PAUSE || settings.lid_mode == LID_L_PAUSE) {
+				// "Right" / "Left" followed by a play-pause symbol (drawn: the system font has none).
+				float ix = SCR_W - 16 - 20;
+				gfx_tri(ix, y + 14, ix, y + 26, ix + 9, y + 20, C_ACC);
+				gfx_rect(ix + 12, y + 14, 3, 12, C_ACC);
+				gfx_rect(ix + 17, y + 14, 3, 12, C_ACC);
+				ui_text_right(v, ix - 6, y + 13, 0.38f, C_ACC);
+				v[0] = 0;
+			}
+			break;
+		}
 		case 4:
 			if (!settings.shutoff_min) snprintf(v, sizeof(v), "Off");
 			else if (settings.shutoff_min < 60) snprintf(v, sizeof(v), "%d min", settings.shutoff_min);
@@ -1181,7 +1215,7 @@ static void settings_draw(void)
 		case 7: toggle = true; on = settings.lefty; break;
 		}
 		if (toggle) ui_switch(SCR_W - 16 - 34, y + 11, on);
-		else ui_text_right(v, SCR_W - 16, y + 12, 0.44f, C_ACC);
+		else ui_text_right(v, SCR_W - 16, y + (i == 3 ? 13 : 12), i == 3 ? 0.38f : 0.44f, settings.lid_mode == LID_NONE && i == 3 ? C_TEXT2 : C_ACC);
 		gfx_rect(16, y + SET_ROW - 1, SCR_W - 32, 1, 0x1C1C24FFu);
 	}
 	float fy = SET_TOP + SET_N * SET_ROW - sc_settings.y + 10;
