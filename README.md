@@ -38,13 +38,14 @@ You need a 3DS with custom firmware (Luma3DS) and the Homebrew Launcher.
 
 1. Connect the 3DS to Wi-Fi and open **FBI**.
 2. Choose **Remote Install > Scan QR Code** and point the camera at the code above.
-3. Confirm the install. FBI saves the app to `/3ds/readDS/readDS.3dsx`.
-4. Start readDS from the Homebrew Launcher.
+3. Confirm the install. FBI installs [`readDS.cia`](https://raw.githubusercontent.com/robinKrykket/readDS/main/readDS.cia) as a title.
+4. Start readDS from the HOME menu, where it has its own banner and chime.
 
-Scanning again later updates readDS to the newest build. If you installed an older copy by
-hand as `/3ds/readDS.3dsx`, delete that file so the Homebrew Launcher doesn't list two.
+Scanning again later updates readDS to the newest build. If you also have an older
+`readDS.3dsx` on the SD card, it still works from the Homebrew Launcher; delete it if you
+don't want two copies.
 
-### Option 2: copy the file yourself
+### Option 2: copy the file yourself (Homebrew Launcher)
 
 1. Download [`readDS.3dsx`](https://raw.githubusercontent.com/robinKrykket/readDS/main/readDS.3dsx).
 2. Copy it to the `/3ds/` folder on the SD card.
@@ -105,6 +106,8 @@ played time per book), `settings.txt`, and `covers/` (cached cover pictures; saf
 
 devkitPro with `3ds-dev` and `3ds-mpg123`, then `make`. This produces `readDS.3dsx`; copy it
 to `/3ds/` on the SD card and start it from the Homebrew Launcher.
+`make cia` also packages `readDS.cia` (the installable title with the banner and chime in `cia/`);
+it needs `makerom` and `bannertool` on the PATH.
 
 | File | Role |
 | --- | --- |

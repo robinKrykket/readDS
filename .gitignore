@@ -2,9 +2,12 @@ build/
 *.elf
 *.smdh
 *.3dsx
-# The current build is kept in the repo: the install QR code downloads it.
+# The current builds are kept in the repo: the install QR code downloads the .cia.
 !/readDS.3dsx
 *.map
+*.cia
+!/readDS.cia
+*.bnr
 tests/out/
 .DS_Store
 # Design reference images (not ours to publish)
