@@ -342,14 +342,19 @@ static void shoulder(const Input* in)
 {
 	static uint64_t l_since, r_since; // when the current hold began (0 = not held)
 	static bool l_done, r_done;       // long-press action already fired for this hold
-	// Open and closed are separate settings: skipping while open, and one of four jobs while shut.
+	// Open and closed are separate settings: skipping while open, and one of three jobs while shut.
 	bool closed = !lid_was_open;
-	if (closed && (settings.lid_mode == LID_R_PAUSE || settings.lid_mode == LID_L_PAUSE)) {
-		unsigned key = settings.lid_mode == LID_R_PAUSE ? K_R : K_L; // the other button does nothing
-		if ((in->down & key) && loaded >= 0) {
+	if (closed && settings.lid_mode == LID_BOTH_PAUSE) {
+		// Play / pause needs L and R down together: one button alone gets pressed in a pocket.
+		// It fires once per squeeze, and both must be let go before it can fire again.
+		static bool armed = true;
+		bool both = (in->held & K_L) && (in->held & K_R);
+		if (both && armed && loaded >= 0) {
 			toggle_pause();
 			hold_awake = pi.state == PL_PAUSED;
 		}
+		if (both) armed = false;
+		else if (!(in->held & (K_L | K_R))) armed = true;
 		l_since = r_since = 0;
 		return;
 	}
@@ -1157,7 +1162,7 @@ static void settings_update(void)
 	case 0: settings.lr_on = !settings.lr_on; break;
 	case 1: settings.skip_back = next_opt(skip_back_opts, 3, settings.skip_back); break;
 	case 2: settings.skip_fwd = next_opt(skip_fwd_opts, 4, settings.skip_fwd); break;
-	case 3: settings.lid_mode = (settings.lid_mode + 1) % 4; break;
+	case 3: settings.lid_mode = (settings.lid_mode + 1) % 3; break;
 	case 4: settings.shutoff_min = next_opt(shutoff_opts, 7, settings.shutoff_min); break;
 	case 5: settings.stop_eoc = !settings.stop_eoc; break;
 	case 6: settings.rewind = !settings.rewind; break;
@@ -1191,10 +1196,10 @@ static void settings_draw(void)
 		case 1: snprintf(v, sizeof(v), "%d s", settings.skip_back); break;
 		case 2: snprintf(v, sizeof(v), "%d s", settings.skip_fwd); break;
 		case 3: {
-			static const char* modes[4] = {"No function", "Scrub and skip", "Right", "Left"};
-			snprintf(v, sizeof(v), "%s", modes[settings.lid_mode & 3]);
-			if (settings.lid_mode == LID_R_PAUSE || settings.lid_mode == LID_L_PAUSE) {
-				// "Right" / "Left" followed by a play-pause symbol (drawn: the system font has none).
+			static const char* modes[3] = {"No function", "Scrub and skip", "Both together"};
+			snprintf(v, sizeof(v), "%s", modes[settings.lid_mode % 3]);
+			if (settings.lid_mode == LID_BOTH_PAUSE) {
+				// "Both together" followed by a play-pause symbol (drawn: the system font has none).
 				float ix = SCR_W - 16 - 20;
 				gfx_tri(ix, y + 14, ix, y + 26, ix + 9, y + 20, C_ACC);
 				gfx_rect(ix + 12, y + 14, 3, 12, C_ACC);
@@ -1219,7 +1224,7 @@ static void settings_draw(void)
 		gfx_rect(16, y + SET_ROW - 1, SCR_W - 32, 1, 0x1C1C24FFu);
 	}
 	float fy = SET_TOP + SET_N * SET_ROW - sc_settings.y + 10;
-	ui_text_center("readDS 1.0", SCR_W / 2, fy, 0.36f, C_DIM);
+	ui_text_center("readDS 1.1", SCR_W / 2, fy, 0.36f, C_DIM);
 	ui_text_center("START or SELECT quits", SCR_W / 2, fy + 14, 0.33f, C_DIM);
 	gfx_rect(0, 0, SCR_W, SET_TOP, C_BG);
 	gfx_rect_vgrad(0, SET_TOP, SCR_W, 8, C_BG, ui_alpha(C_BG, 0));

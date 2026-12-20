@@ -89,8 +89,8 @@ With nothing playing, the left screen cycles through your books every 3 seconds,
 played first. Listening with the lid closed works through headphones, as in StreetCast.
 
 Settings: L / R while open (off by default), skip lengths, L + R while closed (no function,
-scrub and skip, or right / left as a play-pause button; a console paused this way stays awake
-so the button can start it again, until the lid opens or auto shutoff fires), auto shutoff (15 min to
+scrub and skip, or L and R pressed together as play-pause; a console paused this way stays awake
+so the same squeeze can start it again, until the lid opens or auto shutoff fires), auto shutoff (15 min to
 2 h after the lid closes), stop at end of chapter, rewind 10 s on resuming after 5 minutes,
 and a left-handed grip that flips both screens.
 

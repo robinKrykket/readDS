@@ -332,11 +332,19 @@ int main(int argc, char** argv)
 			app_lid(false, plat_time_ms()); sim.pos = 200; idle(2);
 			settings.lid_mode = LID_NONE; key_hold(K_R, 60); check("closed, no function: R ignored", fabs(sim.pos - 200) < 2 && sim.state == PL_PLAYING);
 			settings.lid_mode = LID_SKIP; key_hold(K_R, 60); check("closed, scrub and skip: R skips though open-lid L/R is off", fabs(sim.pos - 230) < 2);
-			settings.lid_mode = LID_R_PAUSE; key_hold(K_L, 60); check("right pauses: L does nothing", sim.state == PL_PLAYING && fabs(sim.pos - 230) < 2);
-			key_hold(K_R, 60); check("right pauses: R pauses, console held awake", sim.state == PL_PAUSED && app_hold_awake());
-			key_hold(K_R, 60); check("right pauses: R again resumes", sim.state == PL_PLAYING && !app_hold_awake());
-			settings.lid_mode = LID_L_PAUSE; key_hold(K_R, 60); check("left pauses: R does nothing", sim.state == PL_PLAYING);
-			key_hold(K_L, 60); check("left pauses: L pauses", sim.state == PL_PAUSED && app_hold_awake());
+			settings.lid_mode = LID_BOTH_PAUSE; key_hold(K_L, 60); check("both pause: L alone does nothing", sim.state == PL_PLAYING && fabs(sim.pos - 230) < 2);
+			key_hold(K_R, 60); check("both pause: R alone does nothing", sim.state == PL_PLAYING && fabs(sim.pos - 230) < 2);
+			key_hold(K_L | K_R, 60); check("both pause: L + R pauses, console held awake", sim.state == PL_PAUSED && app_hold_awake());
+			key_hold(K_L | K_R, 60); check("both pause: L + R again resumes", sim.state == PL_PLAYING && !app_hold_awake());
+			key_hold(K_L | K_R, 1500); check("both pause: a long squeeze toggles once", sim.state == PL_PAUSED && app_hold_awake());
+			{
+				// Letting go of one button and pressing it again does not toggle a second time.
+				Input in = {0}; in.down = in.held = K_L | K_R; step(&in); in.down = 0; in.held = K_L; step(&in);
+				in.down = K_R; in.held = K_L | K_R; step(&in); memset(&in, 0, sizeof(in)); step(&in);
+				check("both pause: re-pressing one button of a squeeze is one toggle", sim.state == PL_PLAYING);
+				key_hold(K_L | K_R, 60);
+				check("both pause: paused again", sim.state == PL_PAUSED && app_hold_awake());
+			}
 			{
 				// It stays awake however long it is left paused, unless auto shutoff is set.
 				uint64_t t = plat_time_ms(); int keep = settings.shutoff_min; settings.shutoff_min = 0;
@@ -347,7 +355,7 @@ int main(int argc, char** argv)
 			}
 			app_lid(true, plat_time_ms()); idle(2); check("opening the lid ends the hold", !app_hold_awake() && !app_shutoff_fired());
 			key_hold(K_L, 60); check("open again with L/R off: L ignored", sim.state == PL_PAUSED);
-			player_set_paused(false); settings.lid_mode = LID_R_PAUSE; settings.lr_on = true; idle(2); tap(26, 24); idle(8); tap(176, 210); idle(15); snapshot("settings_lid_mode"); settings.lid_mode = LID_NONE; tap(26, 24); idle(8);
+			player_set_paused(false); settings.lid_mode = LID_BOTH_PAUSE; settings.lr_on = true; idle(2); tap(26, 24); idle(8); tap(176, 210); idle(15); snapshot("settings_lid_mode"); settings.lid_mode = LID_NONE; tap(26, 24); idle(8);
 		}
 		// Auto shutoff with a fake clock.
 		{

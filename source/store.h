@@ -26,7 +26,7 @@ typedef struct {
 
 enum { SORT_RECENT = 0, SORT_AZ = 1 };
 // What L and R do while the lid is closed.
-enum { LID_NONE = 0, LID_SKIP = 1, LID_R_PAUSE = 2, LID_L_PAUSE = 3 };
+enum { LID_NONE = 0, LID_SKIP = 1, LID_BOTH_PAUSE = 2 }; // 3 was "left pauses" in older versions
 
 typedef struct {
 	bool lr_on;              // L / R skip buttons enabled while the lid is open

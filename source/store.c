@@ -90,7 +90,7 @@ static void settings_load(void)
 		else if (!strcmp(line, "skip_back")) settings.skip_back = v;
 		else if (!strcmp(line, "skip_fwd")) settings.skip_fwd = v;
 		else if (!strcmp(line, "lid_buttons")) settings.lid_mode = v ? LID_SKIP : LID_NONE; // older versions
-		else if (!strcmp(line, "lid_mode")) settings.lid_mode = v >= LID_NONE && v <= LID_L_PAUSE ? v : LID_NONE;
+		else if (!strcmp(line, "lid_mode")) settings.lid_mode = v == 3 ? LID_BOTH_PAUSE : v >= LID_NONE && v <= LID_BOTH_PAUSE ? v : LID_NONE; // 2 / 3 were right / left alone
 		else if (!strcmp(line, "shutoff_min")) settings.shutoff_min = v;
 		else if (!strcmp(line, "stop_eoc")) settings.stop_eoc = v != 0;
 		else if (!strcmp(line, "rewind")) settings.rewind = v != 0;
