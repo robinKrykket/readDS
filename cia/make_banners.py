@@ -164,7 +164,8 @@ def render(c, out):
     rgba = img.convert('RGBA'); rgba.putalpha(alpha)
     small = rgba.resize((W, H), Image.LANCZOS)
     small.save(out)
-    small.resize((W * 3, H * 3), Image.NEAREST).save(out.replace('.png', '@3x.png'))
+    # A larger copy for the README (the console banner itself is 256 x 128).
+    rgba.resize((W * 3, H * 3), Image.LANCZOS).save(out.replace('.png', '@3x.png'))
 
 
 def readds(out):

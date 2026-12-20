@@ -1,5 +1,7 @@
 # readDS
 
+<img src="docs/banner.png" alt="readDS banner: an open book in a ring and angular neon blue lettering on black" width="512">
+
 An audiobook player for the Nintendo 3DS, held sideways like a book. The left screen shows the
 cover, the right (touch) screen is the menu. Dark interface with a neon blue glow.
 
